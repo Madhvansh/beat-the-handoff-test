@@ -34,8 +34,12 @@ h1 { font-size: 25px; line-height: 1.15; font-weight: 700; letter-spacing: -.01e
 #next { color: var(--ink2); font-size: 15px; min-height: 22px; margin-top: 2px; }
 #rules { padding-top: 10px; font-size: 15px; }
 #rules p + p { margin-top: 5px; }
-button { margin-top: 12px; padding: 10px 26px; min-height: 44px; border: 0; border-radius: 3px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
-button:hover { background: #3c3c3c; }
+button, .button { display: inline-block; margin-top: 12px; padding: 10px 26px; min-height: 44px; border: 0; border-radius: 3px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+.button { text-decoration: none; }
+button:hover, .button:hover { background: #3c3c3c; }
+#share label[for=line] { display: block; margin-top: 16px; }
+#copy { background: #fff; color: var(--ink); border: 1px solid var(--ink); }
+#copy:hover { background: var(--field); }
 
 #end { margin-top: 16px; }
 h2 { font-size: 22px; line-height: 1.25; font-weight: 700; }
@@ -100,13 +104,15 @@ svg text { font-family: inherit; }
     <svg id="chart" role="img" aria-label=""></svg>
     <p class="note" id="note"></p>
     <div id="share">
-      <h3>Send your result back</h3>
+      <h3 id="sharehead">Save your result</h3>
       <fieldset><legend>Have you played American football on a team?</legend><label><input type="radio" name="played" value="yes"> Yes</label><label><input type="radio" name="played" value="no"> No</label></fieldset>
-      <label for="line">It&rsquo;s one line, best after both rounds: your score and when you pressed. Nothing else about you.</label>
+      <a id="save" class="button" href="#" target="_blank" rel="noopener">Save my result</a> <span id="saved" role="status"></span>
+      <p class="note">This opens a Google Form with your result filled in. Press Submit there. Google asks you to sign in, so each person counts once. Your name and email aren&rsquo;t recorded.</p>
+      <label for="line">Or copy this line and send it to whoever gave you the link. It has your score and when you pressed, and nothing else about you.</label>
       <textarea id="line" readonly spellcheck="false"></textarea>
       <button id="copy" type="button">Copy my result</button> <span id="copied" role="status"></span>
     </div>
-    <p id="more">Now the same 16 plays, flipped left to right and in a new order. Two scores show how much of the first was luck.</p>
+    <p id="more">Now the same 16 plays, flipped left to right and in a new order. Two scores show how much of the first was luck. Save your result after this one.</p>
     <button id="again" type="button">Go again, flipped</button>
   </section>
 </main>
@@ -121,9 +127,6 @@ const KEY_TO_FOOT = 0.2;      // a key press is quicker than a foot: seconds add
 const TO_BEAT = 0.3;          // beat the handoff = start this many seconds before it, or more
 const HOLD = 0.4;             // the picture stands still this long, so you can find your man, before the last second to the snap
 const TOO_SOON = 450;         // milliseconds a result stays up before the key moves on, so a late press can't skip it
-
-// Per 100 with two safeties deep: handoffs beaten, fakes jumped. From the entry.
-const MEN = [['average safety', 12, 4, '#1b1b1b'], ['Battle', 20, 4, '#149a86'], ['Bullock', 3, 1, '#7d1f2d'], ['Williams', 26, 13, '#8a8a85']];
 
 const INK = '#1b1b1b', INK2 = '#595959', RULE = '#c4c4c4', GRID = '#e6e6e3', FIELD = '#f4f6f1', LINE = '#d6dbd0', DOT = '#5d5d59', ORANGE = '#eb6834', BEATS = '#fdeee7', BALL = '#7a4a24';
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -374,25 +377,29 @@ function score() {
   el.verdict.textContent =
     bitten && !beaten ? 'You got fooled and never beat a handoff, the worst of both.' :
     bitten && bitten >= beaten ? `You bit ${bitten > beaten ? 'more often than' : 'as often as'} you beat the handoff, and that’s guessing.` :
-    beaten >= 2 && bitten * 4 > beaten ? 'You start early and pay for it on the passes, like Evan Williams.' :
-    beaten >= 2 ? `You start early and ${bitten ? 'rarely' : 'don’t'} get fooled, like Jordan Battle.` :
-    beaten ? 'You start early about as often as an average safety.' :
-    'You wait until you’re sure, like Calen Bullock.';
+    beaten >= 2 && bitten * 4 > beaten ? 'You start early and pay for it on the passes.' :
+    beaten >= 2 ? `You start early and ${bitten ? 'rarely' : 'don’t'} get fooled.` :
+    beaten ? 'You beat the handoff once, and mostly you wait.' :
+    'You wait until you’re sure.';
   const n = v => v ? v : 'none';
-  el.note.textContent = `The four: per 100 runs and play fakes with two safeties deep, 2023 to 2025. You: any start before the throw counts as a bite. The real safeties on these 16 plays beat ${n(DATA.real.beat)} and bit on ${n(DATA.real.bit)}.`;
+  el.note.textContent = `Any start before the throw counts as a bite. The real safeties on these 16 plays beat ${n(DATA.real.beat)} and bit on ${n(DATA.real.bit)}.`;
   if (round === 2) el.verdict.textContent += ` The first time you beat ${kept[0].beaten} and bit on ${kept[0].bitten}.`;
   el.more.hidden = round === 2;
+  el.sharehead.textContent = round === 2 ? 'Save your result' : 'Can’t play the second round? Save this one';
   el.again.textContent = round === 2 ? 'Start over' : 'Go again, flipped';
   if (el.share) { if (round === 2) el.end.insertBefore(el.share, el.more); else el.end.append(el.share); }     // go again first, then send the line
   chart(beaten * 12.5, bitten * 12.5);
   tell();
   el.score.focus({ preventScroll: true });
 }
+const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSfnv-yd1EQrL9c5_fh8lISFncCQvGFJzL1RVlYpkMKU3asK3w/viewform?usp=pp_url&entry.599293780=';        // a Google Form with one question; the line goes after the =
 function tell() {                                                     // the result in one line, to send: scores, then every press, in the plays' own order
   if (!el.line) return;
   const played = document.querySelector('input[name=played]:checked'), ids = DATA.test.map(p => p.id).sort((a, b) => a - b);
   const code = kept.map(k => k.by[0] + ':' + ids.map(i => k.press[i] === null || k.press[i] === undefined ? 'x' : k.press[i]).join(','));
   el.line.value = `Beat the handoff: ${kept.map(k => `beat ${k.beaten} of 8, bit on ${k.bitten} of 8`).join('; flipped, ')}. [BTH1 ${played ? played.value : '?'} ${code.join(' ')}]`;
+  el.save.href = FORM + encodeURIComponent(el.line.value);
+  el.saved.textContent = el.copied.textContent = '';
 }
 function chart(hx, hy) {
   const w = Math.min(560, el.chart.parentNode.clientWidth), h = Math.round(Math.max(250, Math.min(310, w * .6)));
@@ -407,11 +414,11 @@ function chart(hx, hy) {
   }
   const lean = Math.atan2(B - T, R - L) * 180 / Math.PI, gx = x(D * .72), gy = y(D * .72) - 7;
   out.push(`<line x1="${x(0)}" y1="${y(0)}" x2="${x(D)}" y2="${y(D)}" stroke="${INK2}" stroke-dasharray="3 4"/>`, text('as often on passes as on runs', gx, gy, 'middle', INK2, 400, `transform="rotate(${-lean.toFixed(1)} ${gx.toFixed(1)} ${gy.toFixed(1)})"`));
-  out.push(text('handoffs beaten, per 100', R, B + 38, 'end', INK), text('fakes jumped, per 100', 0, 14, 'start', INK));
-  const all = [['You', hx, hy, ORANGE, 9], ...MEN.map(m => [...m, 6])];
+  out.push(text('handoffs beaten, per 100', R, B + 38, 'end', INK), text('passes bitten on, per 100', 0, 14, 'start', INK));
+  const all = [['You', hx, hy, ORANGE, 9]];
   for (const [, a, b, , r] of all) boxes.push([x(a) - r - 1, y(b) - r - 1, x(a) + r + 1, y(b) + r + 1]);
   const dots = all.map(([, a, b, c, r]) => `<circle cx="${x(a).toFixed(1)}" cy="${y(b).toFixed(1)}" r="${r}" fill="${c}" stroke="#fff" stroke-width="1.5"/>`);
-  for (const i of [4, 2, 1, 3, 0]) {                                 // Williams, Battle, the average, Bullock, then you: each name goes to the first free place beside its dot
+  for (const i of [0]) {                                             // the name goes to the first free place beside the dot
     const [name, a, b, , r] = all[i], cx = x(a), cy = y(b);
     ruler.font = `600 ${size}px ${FONT}`;
     const long = ruler.measureText(name).width, up = [16, 32, 48, 64, 80].map(k => [Math.max(L + 4, cx - long / 2), cy - r - k + 11]);
@@ -424,7 +431,7 @@ function chart(hx, hy) {
   }
   el.chart.setAttribute('viewBox', `0 0 ${w} ${h}`);
   el.chart.style.height = h + 'px';
-  el.chart.setAttribute('aria-label', all.map(([n, a, b]) => `${n}: ${Math.round(a)} handoffs beaten and ${Math.round(b)} fakes jumped per 100`).join('. ') + '.');
+  el.chart.setAttribute('aria-label', all.map(([n, a, b]) => `${n}: ${Math.round(a)} handoffs beaten and ${Math.round(b)} passes bitten on per 100`).join('. ') + '.');
   el.chart.innerHTML = [...out, ...names, ...dots].join('');
 }
 
@@ -432,7 +439,7 @@ function chart(hx, hy) {
 const when = e => Math.abs(e.timeStamp - performance.now()) < 2000 ? e.timeStamp : performance.now();
 document.addEventListener('keydown', e => {                           // on the whole page, so it works after one click anywhere in the frame
   if (e.key !== ' ' && e.key !== 'Enter') return;
-  if (e.target.closest && e.target.closest('button')) return;         // Start and Play again work by themselves
+  if (e.target.closest && e.target.closest(state === 'end' ? 'button, a, input' : 'button')) return;         // these work by themselves
   e.preventDefault();                                                 // space never scrolls the page
   if (e.repeat) return;
   by = 'key'; act(when(e));
@@ -452,6 +459,11 @@ el.go.addEventListener('click', () => { if (state === 'intro') start(true); });
 el.again.addEventListener('click', () => start(false));
 if (el.line) {
   for (const r of document.querySelectorAll('input[name=played]')) r.addEventListener('change', tell);
+  el.save.addEventListener('click', e => {
+    if (document.querySelector('input[name=played]:checked')) { el.saved.textContent = 'Now press Submit in the form.'; return; }
+    e.preventDefault();
+    el.saved.textContent = 'First answer the question above.';
+  });
   el.copy.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(el.line.value); }
     catch { el.line.focus(); el.line.select(); try { document.execCommand('copy'); } catch { el.copied.textContent = 'Select the line above and copy it.'; return; } }
