@@ -34,12 +34,10 @@ h1 { font-size: 25px; line-height: 1.15; font-weight: 700; letter-spacing: -.01e
 #next { color: var(--ink2); font-size: 15px; min-height: 22px; margin-top: 2px; }
 #rules { padding-top: 10px; font-size: 15px; }
 #rules p + p { margin-top: 5px; }
-button, .button { display: inline-block; margin-top: 12px; padding: 10px 26px; min-height: 44px; border: 0; border-radius: 3px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
-.button { text-decoration: none; }
-button:hover, .button:hover { background: #3c3c3c; }
-#share label[for=line] { display: block; margin-top: 16px; }
-#copy { background: #fff; color: var(--ink); border: 1px solid var(--ink); }
-#copy:hover { background: var(--field); }
+#rules .ask { margin-top: 12px; font-weight: 600; }
+#rules button { margin-top: 8px; margin-right: 6px; }
+button { margin-top: 12px; padding: 10px 26px; min-height: 44px; border: 0; border-radius: 3px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+button:hover { background: #3c3c3c; }
 
 #end { margin-top: 16px; }
 h2 { font-size: 22px; line-height: 1.25; font-weight: 700; }
@@ -56,6 +54,7 @@ details p { margin-top: 4px; font-size: 15px; }
 #share legend { float: left; margin-right: 16px; padding: 0; }
 #share label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
 #share input[type=radio] { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+#share label[for=line] { display: block; }
 #line { display: block; width: 100%; height: 92px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 3px; background: #fff; color: var(--ink); font: 14px/1.4 ui-monospace, Consolas, monospace; resize: none; }
 svg text { font-family: inherit; }
 @media (max-width: 480px) {
@@ -89,7 +88,9 @@ svg text { font-family: inherit; }
         <p>You beat the handoff if you start at least 0.3 seconds before the back gets the ball. A key is quicker than a foot, so we add 0.2 seconds to your press.</p>
         <p>When the back meets the quarterback you lose sight of the ball for a moment, run or fake.</p>
         <p>First a practice run and a practice pass, then 16 plays. It takes about two minutes.</p>
-        <button id="go" type="button">Start</button>
+        <p>When you finish, this page sends your score and when you pressed to the student who made it, with a random number so nobody is counted twice. No name, no email.</p>
+        <p class="ask">Have you played American football on a team?</p>
+        <button type="button" data-played="yes">Yes, start</button> <button type="button" data-played="no">No, start</button> <span id="pick" role="status"></span>
       </div>
       <div id="play" hidden>
         <svg id="clock" role="img" aria-label=""></svg>
@@ -104,15 +105,14 @@ svg text { font-family: inherit; }
     <svg id="chart" role="img" aria-label=""></svg>
     <p class="note" id="note"></p>
     <div id="share">
-      <h3 id="sharehead">Save your result</h3>
-      <fieldset><legend>Have you played American football on a team?</legend><label><input type="radio" name="played" value="yes"> Yes</label><label><input type="radio" name="played" value="no"> No</label></fieldset>
-      <a id="save" class="button" href="#" target="_blank" rel="noopener">Save my result</a> <span id="saved" role="status"></span>
-      <p class="note">This opens a Google Form with your result filled in. Press Submit there. Google asks you to sign in, so each person counts once. Your name and email aren&rsquo;t recorded.</p>
-      <label for="line">Or copy this line and send it to whoever gave you the link. It has your score and when you pressed, and nothing else about you.</label>
-      <textarea id="line" readonly spellcheck="false"></textarea>
-      <button id="copy" type="button">Copy my result</button> <span id="copied" role="status"></span>
+      <p id="sent" role="status"></p>
+      <div id="byhand" hidden>
+        <label for="line">Copy this line and send it to whoever gave you the link. It has your score and when you pressed, and nothing else about you.</label>
+        <textarea id="line" readonly spellcheck="false"></textarea>
+        <button id="copy" type="button">Copy my result</button> <span id="copied" role="status"></span>
+      </div>
     </div>
-    <p id="more">Now the same 16 plays, flipped left to right and in a new order. Two scores show how much of the first was luck. Save your result after this one.</p>
+    <p id="more">Now the same 16 plays, flipped left to right and in a new order. Two scores show how much of the first was luck.</p>
     <button id="again" type="button">Go again, flipped</button>
   </section>
 </main>
@@ -385,21 +385,38 @@ function score() {
   el.note.textContent = `Any start before the throw counts as a bite. The real safeties on these 16 plays beat ${n(DATA.real.beat)} and bit on ${n(DATA.real.bit)}.`;
   if (round === 2) el.verdict.textContent += ` The first time you beat ${kept[0].beaten} and bit on ${kept[0].bitten}.`;
   el.more.hidden = round === 2;
-  el.sharehead.textContent = round === 2 ? 'Save your result' : 'Can’t play the second round? Save this one';
   el.again.textContent = round === 2 ? 'Start over' : 'Go again, flipped';
   if (el.share) { if (round === 2) el.end.insertBefore(el.share, el.more); else el.end.append(el.share); }     // go again first, then send the line
   chart(beaten * 12.5, bitten * 12.5);
   tell();
   el.score.focus({ preventScroll: true });
 }
-const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSfnv-yd1EQrL9c5_fh8lISFncCQvGFJzL1RVlYpkMKU3asK3w/viewform?usp=pp_url&entry.599293780=';        // a Google Form with one question; the line goes after the =
+const SEND_TO = 'https://docs.google.com/forms/d/e/1FAIpQLSfnv-yd1EQrL9c5_fh8lISFncCQvGFJzL1RVlYpkMKU3asK3w/formResponse', SEND_AS = 'entry.599293780';        // a Google Form with one question
+const SELF = new URLSearchParams(location.search).has('self');         // ?self: the entrant's own plays, marked so they're never counted
+const BROWSER = (() => {                                               // a random number kept in this browser, so one person isn't counted as two
+  const made = Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
+  try { return localStorage.bth = localStorage.bth || made; } catch { return made; }
+})();
+let played = '?', sends = 0;
+async function send() {                                                // after each round; the second time the line has both
+  const turn = ++sends, both = round === 2, body = new URLSearchParams({ [SEND_AS]: `${SELF ? 'SELF | ' : ''}${el.line.value} browser:${BROWSER}` });
+  const say = (words, failed) => { if (turn === sends) { el.sent.textContent = words; el.byhand.hidden = !failed; } };
+  say('Sending your result…', false);
+  for (let left = 3; left; left--) {
+    try {
+      await fetch(SEND_TO, { method: 'POST', mode: 'no-cors', keepalive: true, body });
+      return say(both ? 'Your result has been sent, so there’s nothing more to do. Thank you!' : 'Your result has been sent. If you play the second round, that gets added.', false);
+    } catch { if (left > 1) await new Promise(done => setTimeout(done, 3000)); }
+  }
+  say('Your result didn’t send by itself.', true);
+}
 function tell() {                                                     // the result in one line, to send: scores, then every press, in the plays' own order
   if (!el.line) return;
-  const played = document.querySelector('input[name=played]:checked'), ids = DATA.test.map(p => p.id).sort((a, b) => a - b);
+  const ids = DATA.test.map(p => p.id).sort((a, b) => a - b);
   const code = kept.map(k => k.by[0] + ':' + ids.map(i => k.press[i] === null || k.press[i] === undefined ? 'x' : k.press[i]).join(','));
-  el.line.value = `Beat the handoff: ${kept.map(k => `beat ${k.beaten} of 8, bit on ${k.bitten} of 8`).join('; flipped, ')}. [BTH1 ${played ? played.value : '?'} ${code.join(' ')}]`;
-  el.save.href = FORM + encodeURIComponent(el.line.value);
-  el.saved.textContent = el.copied.textContent = '';
+  el.line.value = `Beat the handoff: ${kept.map(k => `beat ${k.beaten} of 8, bit on ${k.bitten} of 8`).join('; flipped, ')}. [BTH1 ${played} ${code.join(' ')}]`;
+  el.copied.textContent = '';
+  send();
 }
 function chart(hx, hy) {
   const w = Math.min(560, el.chart.parentNode.clientWidth), h = Math.round(Math.max(250, Math.min(310, w * .6)));
@@ -439,9 +456,10 @@ function chart(hx, hy) {
 const when = e => Math.abs(e.timeStamp - performance.now()) < 2000 ? e.timeStamp : performance.now();
 document.addEventListener('keydown', e => {                           // on the whole page, so it works after one click anywhere in the frame
   if (e.key !== ' ' && e.key !== 'Enter') return;
-  if (e.target.closest && e.target.closest(state === 'end' ? 'button, a, input' : 'button')) return;         // these work by themselves
+  if (e.target.closest && e.target.closest(state === 'intro' || state === 'end' ? 'button, summary' : 'button')) return;         // these work by themselves
   e.preventDefault();                                                 // space never scrolls the page
   if (e.repeat) return;
+  if (state === 'intro') { el.pick.textContent = 'Pick one to start.'; return; }
   by = 'key'; act(when(e));
 });
 let spent = false;                                                    // the press that starts your man must not also ask for the next play
@@ -455,15 +473,9 @@ el.stage.addEventListener('click', e => {
   if (spent) { spent = false; return; }
   if (state === 'result') act(when(e));                               // on a click, not a touch, so a swipe still scrolls
 });
-el.go.addEventListener('click', () => { if (state === 'intro') start(true); });
+for (const b of document.querySelectorAll('[data-played]')) b.addEventListener('click', () => { if (state === 'intro') { played = b.dataset.played; start(true); } });
 el.again.addEventListener('click', () => start(false));
 if (el.line) {
-  for (const r of document.querySelectorAll('input[name=played]')) r.addEventListener('change', tell);
-  el.save.addEventListener('click', e => {
-    if (document.querySelector('input[name=played]:checked')) { el.saved.textContent = 'Now press Submit in the form.'; return; }
-    e.preventDefault();
-    el.saved.textContent = 'First answer the question above.';
-  });
   el.copy.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(el.line.value); }
     catch { el.line.focus(); el.line.select(); try { document.execCommand('copy'); } catch { el.copied.textContent = 'Select the line above and copy it.'; return; } }
